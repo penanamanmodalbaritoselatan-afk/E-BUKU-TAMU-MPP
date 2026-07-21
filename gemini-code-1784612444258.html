@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Buku Tamu Mal Pelayanan Publik</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- HTML5 QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- JsBarcode untuk Barcode -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+
+    <style>
+        #reader video {
+            object-fit: cover !important;
+            border-radius: 0.75rem;
+        }
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #printStrukArea, #printStrukArea *, #printKartuArea, #printKartuArea * {
+                visibility: visible;
+            }
+            #printStrukArea {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 58mm;
+                margin: 0;
+                padding: 5mm;
+                font-family: monospace;
+            }
+            #printKartuArea {
+                position: absolute;
+                left: 50%;
+                top: 0;
+                transform: translateX(-50%);
+                width: 85mm;
+                margin: 0;
+                padding: 10mm;
+                font-family: sans-serif;
+                background: white;
+                border: 1px solid #ccc;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 font-sans">
+
+    <!-- Hidden Iframe untuk Menghindari Blokir CORS saat POST ke Google Apps Script -->
+    <iframe name="hidden_iframe" id="hidden_iframe" class="hidden"></iframe>
+
+    <!-- Input Tersembunyi untuk Scanner Eksternal -->
+    <input type="text" id="externalScannerInput" class="opacity-0 absolute top-0 left-0 h-0 w-0 pointer-events-none" autocomplete="off">
+
+    <!-- Header -->
+    <header class="bg-emerald-700 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-2">
+            <div class="flex items-center space-x-3 text-center md:text-left">
+                <i class="fa-solid fa-address-book text-2xl md:text-3xl"></i>
+                <div>
+                    <h1 class="text-base md:text-xl font-bold leading-tight">
+                        E-BUKU TAMU PENGUNJUNG
+                    </h1>
+                    <p class="text-[10px] md:text-xs text-emerald-100 tracking-wide font-medium">
+                        MAL PELAYANAN PUBLIK KABUPATEN BARITO SELATAN
+                    </p>
+                </div>
+            </div>
+            
+            <!-- Navigasi Tab -->
+            <nav class="flex w-full md:w-auto overflow-x-auto justify-start md:justify-end space-x-1 bg-emerald-800/50 p-1 rounded-xl text-xs md:text-sm mt-1 md:mt-0">
+                <button onclick="switchTab('scan')" id="tab-scan" class="px-3 py-1.5 rounded-lg transition font-medium bg-white text-emerald-800 shadow whitespace-nowrap">
+                    <i class="fa-solid fa-qrcode mr-1"></i> Check-In
+                </button>
+                <button onclick="switchTab('daftar')" id="tab-daftar" class="px-3 py-1.5 rounded-lg transition font-medium hover:text-white text-emerald-100 whitespace-nowrap">
+                    <i class="fa-solid fa-user-plus mr-1"></i> Registrasi
+                </button>
+                <button onclick="switchTab('master-tamu')" id="tab-master-tamu" class="px-3 py-1.5 rounded-lg transition font-medium hover:text-white text-emerald-100 whitespace-nowrap">
+                    <i class="fa-solid fa-users text-amber-300 mr-1"></i> Terdaftar
+                </button>
+                <button onclick="switchTab('rekap')" id="tab-rekap" class="px-3 py-1.5 rounded-lg transition font-medium hover:text-white text-emerald-100 whitespace-nowrap">
+                    <i class="fa-solid fa-chart-line mr-1"></i> Rekapitulasi
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="max-w-6xl mx-auto p-3 md:p-6">
+
+        <!-- TAB 1: SCAN & CHECK-IN TAMU -->
+        <section id="sec-scan" class="block space-y-4">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 max-w-xl mx-auto flex justify-between items-center text-xs md:text-sm text-emerald-800">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-circle-info text-xl text-emerald-600"></i>
+                    <div>
+                        <span class="font-bold">Scan Kartu Pengunjung:</span> Arahkan QR Code ke kamera atau pemindai USB.
+                    </div>
+                </div>
+                <button onclick="openModalLoketManager()" class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-semibold text-xs transition whitespace-nowrap shadow">
+                    <i class="fa-solid fa-gear mr-1"></i> Kelola Loket
+                </button>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 md:p-6 shadow-md border border-slate-200 max-w-xl mx-auto text-center">
+                <h2 class="text-base md:text-lg font-bold text-slate-800 mb-1">Pindai Kartu Tamu / Pengunjung</h2>
+                <p class="text-xs md:text-sm text-slate-500 mb-4">Posisikan QR Code di area pemindaian.</p>
+                
+                <div class="relative bg-slate-900 rounded-xl overflow-hidden aspect-square max-w-xs sm:max-w-sm mx-auto shadow-inner flex items-center justify-center">
+                    <div id="reader" class="w-full h-full"></div>
+                </div>
+
+                <div class="mt-4 flex flex-wrap justify-center gap-2">
+                    <button onclick="toggleCamera()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                        <i class="fa-solid fa-rotate"></i> Ganti Kamera
+                    </button>
+                    <button onclick="focusExternalInput()" class="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                        <i class="fa-solid fa-keyboard"></i> Fokus Scanner USB
+                    </button>
+                </div>
+
+                <!-- Input Nama Manual -->
+                <div class="mt-6 pt-5 border-t border-slate-200 text-left">
+                    <button onclick="toggleManualNamaBox()" class="w-full flex justify-between items-center text-xs md:text-sm font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 p-3 rounded-xl border border-amber-200 transition">
+                        <span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i> QR Code Tertinggal? Input Nama Manual</span>
+                        <i id="manualNamaChevron" class="fa-solid fa-chevron-down"></i>
+                    </button>
+
+                    <div id="manualNamaContainer" class="hidden mt-3 p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                        <label class="block text-xs font-semibold text-slate-600 uppercase">Input Nama Pengunjung</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="inputNamaManual" placeholder="Masukkan Nama Pengunjung..." class="flex-1 px-3 py-2 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-amber-500 bg-white">
+                            <button onclick="processCheckinByNama()" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs md:text-sm rounded-lg shadow transition">
+                                Cari
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: REGISTRASI TAMU BARU -->
+        <section id="sec-daftar" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl p-4 md:p-6 shadow-md border border-slate-200 max-w-xl mx-auto">
+                <h2 class="text-base md:text-lg font-bold text-slate-800 mb-4 border-b pb-2">
+                    <i class="fa-solid fa-id-card mr-2 text-emerald-600"></i>Pendaftaran Pengunjung Baru
+                </h2>
+                <form id="formTamu" onsubmit="handleRegisterTamu(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Lengkap</label>
+                        <input type="text" id="regNama" required placeholder="Masukkan Nama Lengkap" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Jenis Kelamin</label>
+                        <select id="regJkel" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm bg-white">
+                            <option value="" disabled selected>Pilih Jenis Kelamin</option>
+                            <option value="Laki-laki">Laki-laki</option>
+                            <option value="Perempuan">Perempuan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Pekerjaan</label>
+                        <input type="text" id="regPekerjaan" required placeholder="Contoh: PNS, Swasta, Wiraswasta, Pelajar..." class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tempat, Tanggal Lahir</label>
+                        <input type="text" id="regTtl" required placeholder="Contoh: Buntok, 15 Mei 1990" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Alamat Lengkap</label>
+                        <textarea id="regAlamat" required rows="2" placeholder="Jalan, RT/RW, Desa/Kelurahan, Kecamatan" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nomor HP / WhatsApp</label>
+                        <input type="tel" id="regHp" required placeholder="0812..." class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                    </div>
+                    <button type="submit" id="btnSubmitReg" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg shadow transition">
+                        Daftar & Cetak Kartu Member Pengunjung
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- TAB 3: DASHBOARD DAFTAR NAMA TERDAFTAR -->
+        <section id="sec-master-tamu" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl p-4 md:p-6 shadow-md border border-slate-200">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b pb-4 mb-4">
+                    <div>
+                        <h2 class="text-base md:text-lg font-bold text-slate-800">
+                            <i class="fa-solid fa-users text-emerald-600 mr-2"></i>Daftar Pengunjung Terdaftar
+                        </h2>
+                        <p class="text-xs text-slate-500">Database seluruh tamu yang telah melakukan registrasi keanggotaan MPP.</p>
+                    </div>
+                    <div class="flex gap-2 w-full md:w-auto">
+                        <input type="text" id="searchTamuInput" onkeyup="filterMasterTamu()" placeholder="Cari Nama / No. HP..." class="px-3 py-2 border rounded-lg text-xs md:text-sm bg-slate-50 focus:ring-2 focus:ring-emerald-500 outline-none w-full md:w-64">
+                        <button onclick="loadMasterTamuData()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs md:text-sm font-semibold flex items-center gap-1 shadow-sm">
+                            <i class="fa-solid fa-rotate-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Ringkasan Statistik Tamu -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                    <div class="bg-emerald-50 border border-emerald-100 p-3 rounded-xl">
+                        <p class="text-[11px] font-bold text-emerald-700 uppercase">Total Terdaftar</p>
+                        <h3 id="statTotalMasterTamu" class="text-lg font-extrabold text-emerald-900">0</h3>
+                    </div>
+                    <div class="bg-blue-50 border border-blue-100 p-3 rounded-xl">
+                        <p class="text-[11px] font-bold text-blue-700 uppercase">Laki-Laki</p>
+                        <h3 id="statMasterJkelP" class="text-lg font-extrabold text-blue-900">0</h3>
+                    </div>
+                    <div class="bg-pink-50 border border-pink-100 p-3 rounded-xl">
+                        <p class="text-[11px] font-bold text-pink-700 uppercase">Perempuan</p>
+                        <h3 id="statMasterJkelL" class="text-lg font-extrabold text-pink-900">0</h3>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-100 p-3 rounded-xl">
+                        <p class="text-[11px] font-bold text-amber-700 uppercase">Hasil Pencarian</p>
+                        <h3 id="statCountMasterFilter" class="text-lg font-extrabold text-amber-900">0</h3>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs md:text-sm text-slate-600">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold border-b">
+                            <tr>
+                                <th class="p-3">No</th>
+                                <th class="p-3">Nama Lengkap</th>
+                                <th class="p-3">L/P</th>
+                                <th class="p-3">Pekerjaan</th>
+                                <th class="p-3">Tempat, Tgl Lahir</th>
+                                <th class="p-3">Alamat</th>
+                                <th class="p-3">No. HP</th>
+                                <th class="p-3 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblMasterTamuBody" class="divide-y">
+                            <tr><td colspan="8" class="p-4 text-center text-slate-400">Memuat data pengunjung terdaftar...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: REKAPITULASI & STATISTIK KUNJUNGAN LOKET -->
+        <section id="sec-rekap" class="hidden space-y-6">
+            
+            <!-- Panel Filter Waktu -->
+            <div class="bg-white p-4 rounded-2xl shadow-md border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                    <label class="text-xs font-bold text-slate-700 uppercase">Periode Log:</label>
+                    <select id="filterPeriode" onchange="handlePeriodeChange()" class="px-3 py-2 border rounded-lg text-sm bg-slate-50 font-medium outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="HARI_INI">Hari Ini</option>
+                        <option value="MINGGU_INI">Minggu Ini</option>
+                        <option value="BULAN_INI" selected>Bulan Ini</option>
+                        <option value="TAHUN_INI">Tahun Ini</option>
+                        <option value="SEMUA">Semua Waktu</option>
+                    </select>
+                </div>
+
+                <div class="flex flex-wrap gap-2 w-full md:w-auto justify-end">
+                    <button onclick="clearLoket21To24Data()" class="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-sm font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-trash-can"></i> Hapus Loket Ekstra/Anomali
+                    </button>
+                    <button onclick="loadRekapData()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-rotate-right"></i> Refresh
+                    </button>
+                    <button onclick="exportKunjunganCSV()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1 shadow">
+                        <i class="fa-solid fa-file-excel"></i> Export CSV
+                    </button>
+                </div>
+            </div>
+
+            <!-- Metric Cards (Ringkasan Total) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <div class="bg-white p-4 rounded-2xl shadow-md border border-slate-200 flex items-center gap-4">
+                    <div class="p-3 bg-emerald-100 text-emerald-700 rounded-xl text-2xl">
+                        <i class="fa-solid fa-users"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Total Pengunjung</p>
+                        <h4 id="statTotalPengunjung" class="text-xl font-bold text-slate-800">0 Orang</h4>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 rounded-2xl shadow-md border border-slate-200 flex items-center gap-4">
+                    <div class="p-3 bg-indigo-100 text-indigo-700 rounded-xl text-2xl">
+                        <i class="fa-solid fa-building-circle-check"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Loket Teramai</p>
+                        <h4 id="statLoketTeramai" class="text-sm font-bold text-slate-800">-</h4>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 rounded-2xl shadow-md border border-slate-200 flex items-center gap-4 sm:col-span-2 md:col-span-1">
+                    <div class="p-3 bg-amber-100 text-amber-700 rounded-xl text-2xl">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Status Filter</p>
+                        <h4 id="statLabelPeriode" class="text-sm font-bold text-slate-800">Bulan Ini</h4>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TABEL REKAPITULASI KUNJUNGAN LOKET PER HARI, MINGGU, BULAN, DAN TAHUN -->
+            <div class="bg-white rounded-2xl p-4 shadow-md border border-slate-200 space-y-3">
+                <div class="border-b pb-2 flex justify-between items-center">
+                    <h3 class="font-bold text-slate-800 text-xs md:text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-chart-simple text-emerald-600"></i> Rekapan Kunjungan Instansi / Loket (Per Hari, Minggu, Bulan & Tahun)
+                    </h3>
+                    <span class="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-medium">Statistik Terintegrasi</span>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs md:text-sm text-slate-600">
+                        <thead class="bg-emerald-700 text-white font-semibold">
+                            <tr>
+                                <th class="p-2.5 rounded-tl-lg">Nama Instansi / Loket Pelayanan</th>
+                                <th class="p-2.5 text-center bg-emerald-800">Hari Ini</th>
+                                <th class="p-2.5 text-center">Minggu Ini</th>
+                                <th class="p-2.5 text-center bg-emerald-800">Bulan Ini</th>
+                                <th class="p-2.5 text-center">Tahun Ini</th>
+                                <th class="p-2.5 text-center rounded-tr-lg bg-emerald-800">Total Akumulasi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblLoketSummary" class="divide-y">
+                            <tr><td colspan="6" class="p-3 text-center text-slate-400">Memuat statistik loket...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tabel Detail Riwayat Kunjungan (Lengkap dengan Data Pengunjung) -->
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-x-auto">
+                <div class="p-4 border-b font-bold text-slate-800 text-xs md:text-sm flex justify-between items-center">
+                    <span>Detail Log Kunjungan & Data Lengkap Pengunjung</span>
+                    <span id="txtCountRekap" class="text-xs text-slate-500 font-normal"></span>
+                </div>
+                <table class="w-full text-left text-xs md:text-sm text-slate-600">
+                    <thead class="bg-slate-50 text-slate-700 font-semibold border-b">
+                        <tr>
+                            <th class="p-3">Tanggal / Waktu</th>
+                            <th class="p-3">Nama Tamu</th>
+                            <th class="p-3">L/P</th>
+                            <th class="p-3">Pekerjaan</th>
+                            <th class="p-3">No. HP</th>
+                            <th class="p-3">Instansi / Loket Tujuan</th>
+                            <th class="p-3">Keperluan / Deskripsi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tblRekapBody" class="divide-y">
+                        <tr><td colspan="7" class="p-4 text-center text-slate-400">Memuat data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL 1: CHECK-IN TAMU & PILIH LOKET -->
+    <div id="modalCheckin" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="border-b pb-3 flex justify-between items-center">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800">Pilih Loket Tujuan Kunjungan</h3>
+                    <p id="txtTamuInfo" class="text-xs text-emerald-600 font-semibold"></p>
+                </div>
+                <button onclick="closeCheckinModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <!-- Form menggunakan SCRIPT_URL baru -->
+            <form id="formDetailCheckin" action="https://script.google.com/macros/s/AKfycbwaR__JZ6UCiqmAXuDgVu-TiEweapvwHiJ1LqI3ixZw0xW-L_sv7FusrhkYIs90VWPa/exec" method="POST" target="hidden_iframe" onsubmit="handleFormKunjunganSubmit(event)" class="space-y-4">
+                <input type="hidden" name="action" value="addKunjungan">
+                <input type="hidden" id="modalNama" name="nama">
+                <input type="hidden" id="modalHp" name="hp">
+                <input type="hidden" id="modalNomorAntrian" name="nomorAntrian">
+                <input type="hidden" id="modalLoketTujuanInput" name="loket">
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-2">
+                        Pilih Instansi / Loket MPP (Bisa Dicentang Lebih dari 1):
+                    </label>
+                    <div id="containerLoketCheckboxes" class="grid grid-cols-1 gap-2 max-h-56 overflow-y-auto p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Deskripsi Tujuan / Keperluan</label>
+                    <textarea id="modalKeperluan" name="keperluan" required rows="3" placeholder="Contoh: Pengambilan produk, Konsultasi layanan..." class="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50 focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                </div>
+
+                <button type="submit" id="btnSubmitKunjungan" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow transition">
+                    Simpan Kunjungan & Cetak Nomor Antrian
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: EDIT & KELOLA NAMA LOKET LIVE -->
+    <div id="modalLoketManager" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="border-b pb-3 flex justify-between items-center">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800"><i class="fa-solid fa-pen-to-square text-emerald-600 mr-2"></i>Kelola Daftar Loket MPP</h3>
+                    <p class="text-xs text-slate-500">Ubah, tambah, atau hapus daftar instansi pelayanan di bawah ini.</p>
+                </div>
+                <button onclick="closeModalLoketManager()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div class="flex gap-2">
+                <input type="text" id="inputNamaLoketBaru" placeholder="Contoh: Loket Baru - Instansi Lain" class="flex-1 px-2.5 py-2 border rounded-lg text-xs md:text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                <button onclick="addLoketBaru()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition">
+                    + Tambah
+                </button>
+            </div>
+
+            <div id="listLoketEdit" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+            </div>
+
+            <div class="pt-3 border-t flex justify-between items-center">
+                <button onclick="resetLoketDefault()" class="text-xs text-amber-700 font-semibold hover:underline">
+                    Reset Ke Default MPP Barsel
+                </button>
+                <button onclick="closeModalLoketManager()" class="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-semibold shadow">
+                    Selesai & Simpan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3 / AREA CETAK STRUK NOMOR ANTRIAN -->
+    <div id="modalStrukAntrian" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-xs w-full shadow-2xl space-y-4 text-center">
+            <div id="printStrukArea" class="p-3 border border-dashed border-slate-400 rounded-xl space-y-2 text-center bg-white">
+                <h4 class="font-extrabold text-sm uppercase tracking-wide text-slate-900">Mal Pelayanan Publik</h4>
+                <p class="text-[10px] text-slate-600">Kabupaten Barito Selatan</p>
+                <hr class="border-t border-slate-300 my-1">
+                <p class="text-[11px] text-slate-500">Nomor Urut Antrian:</p>
+                <div id="strukNomorUrut" class="text-3xl font-black text-slate-900 my-1 font-mono">001</div>
+                <p class="text-[10px] text-slate-500">Nama Tamu:</p>
+                <div id="strukNamaTamu" class="font-bold text-xs text-slate-800 truncate px-2"></div>
+                <hr class="border-t border-slate-300 my-1">
+                <p class="text-[10px] text-slate-500">Loket Tujuan:</p>
+                <div id="strukLoketTujuan" class="font-bold text-xs text-emerald-800 leading-tight"></div>
+                <p class="text-[9px] text-slate-400 mt-2" id="strukWaktuCetak"></p>
+            </div>
+
+            <div class="flex gap-2">
+                <button onclick="printStrukAction()" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-xs shadow">
+                    <i class="fa-solid fa-print mr-1"></i> Cetak Struk
+                </button>
+                <button onclick="closeStrukModal()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4 / AREA CETAK KARTU MEMBER PENGUNJUNG -->
+    <div id="modalKartuPengunjung" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4 text-center">
+            <div id="printKartuArea" class="p-4 border-2 border-emerald-600 rounded-2xl space-y-3 text-center bg-white shadow-inner">
+                <div>
+                    <h4 class="font-black text-sm uppercase tracking-wide text-emerald-800">Mal Pelayanan Publik</h4>
+                    <p class="text-[10px] font-bold text-slate-600 uppercase">Kabupaten Barito Selatan</p>
+                </div>
+                <hr class="border-t-2 border-emerald-100 my-1">
+                <div>
+                    <span class="inline-block px-3 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full uppercase tracking-wider">Kartu Member Pengunjung</span>
+                </div>
+                <div class="space-y-1.5 py-1 text-left px-2">
+                    <div class="flex justify-between items-center border-b border-slate-100 pb-1">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Nama Lengkap</span>
+                        <span id="kartuNama" class="font-extrabold text-xs text-slate-800"></span>
+                    </div>
+                    <div class="flex justify-between items-center border-b border-slate-100 pb-1">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Jenis Kelamin</span>
+                        <span id="kartuJkel" class="font-bold text-xs text-slate-700"></span>
+                    </div>
+                    <div class="flex justify-between items-center border-b border-slate-100 pb-1">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Pekerjaan</span>
+                        <span id="kartuPekerjaan" class="font-bold text-xs text-slate-700"></span>
+                    </div>
+                    <div class="flex justify-between items-center pb-1">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Nomor HP</span>
+                        <span id="kartuHp" class="font-bold text-xs text-slate-700 font-mono"></span>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center justify-center gap-2 pt-2 border-t border-slate-100">
+                    <div id="kartuQrcode" class="flex justify-center"></div>
+                    <svg id="kartuBarcode" class="w-full max-h-12"></svg>
+                </div>
+                <p class="text-[9px] text-slate-400 italic">Tunjukkan kartu ini saat melakukan kunjungan ke MPP.</p>
+            </div>
+
+            <div class="flex gap-2">
+                <button onclick="window.print()" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-xs shadow flex items-center justify-center gap-1">
+                    <i class="fa-solid fa-print"></i> Cetak Kartu
+                </button>
+                <button onclick="closeKartuModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs">
+                    Selesai
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Aplikasi -->
+    <script>
+        // SCRIPT_URL diperbarui dengan URL baru
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwaR__JZ6UCiqmAXuDgVu-TiEweapvwHiJ1LqI3ixZw0xW-L_sv7FusrhkYIs90VWPa/exec";
+
+        let html5QrCode = null;
+        let currentFacingMode = "environment"; 
+        let listTamu = [];
+        let listMasterTamuFiltered = [];
+        let listRekapRaw = [];
+        let listRekapFiltered = [];
+
+        // 20 Daftar Loket Resmi MPP Kabupaten Barito Selatan
+        const DEFAULT_LOKET = [
+            "(BPOM) BALAI BESAR PENGAWAS OBAT DAN MAKANAN PALANGKA RAYA",
+            "DINAS PENDIDIKAN KABUPATEN BARITO SELATAN",
+            "DINAS KEPENDUDUKAN DAN PENCATATAN SIPIL KABUPATEN BARITO SELATAN",
+            "(SAMSAT) UNIT PELAKSANA TEKNIS PENDAPATAN DAERAH BADAN PENDAPATAN DAERAH PROVINSI KALIMANTAN TENGAH",
+            "(BPJS) BADAN PENYELENGGARAAN JAMINAN SOSIAL KETENAGAKERJAAN",
+            "DINAS TRANSMIGRASI DAN TENAGA KERJA KABUPATEN BARITO SELATAN",
+            "PENGADILAN AGAMA BUNTOK",
+            "(KP2KP) KANTOR PELAYANAN, PENYULUHAN, DAN KONSULTASI PERPAJAKAN BUNTOK",
+            "PT. BANK PEMBANGUNAN DAERAH KALIMANTAN TENGAH CABANG BUNTOK KABUPATEN BARITO SELATAN",
+            "PENGADILAN NEGERI BUNTOK KELAS II",
+            "KEJAKSANAAN NEGERI BARITO SELATAN",
+            "KEPOLISIAN RESOR BARITO SELATAN",
+            "KEMENTERIAN AGAMA BUNTOK",
+            "(ATR/ BPN) KEMENTERIAN AGRARIA DAN TATA RUANG/ BADAN PERTAHANAN NASIONAL",
+            "(BPJS) BADAN PENYELENGGARA JAMINAN SOSIAL KESEHATAN CABANG MUARA TEWEH",
+            "(BPS) BADAN PUSAT STATISTIK KABUPATEN BARITO SELATAN",
+            "(DPMPTSP) DINAS PENANAMAN MODAL DAN PELAYANAN TERPADU SATU PINTU KABUPATEN BARITO SELATAN",
+            "(DLH) DINAS LINGKUNGAN HIDUP KABUPATEN BARITO SELATAN",
+            "(PDAM) PERUSAHAAN DAERAH AIR MINUM TIRTA BARITO KABUPATEN BARITO SELATAN",
+            "BADAN PENGELOLA KEUANGAN DAERAH KABUPATEN BARITO SELATAN"
+        ];
+
+        let listLoket = [];
+
+        window.addEventListener("DOMContentLoaded", () => {
+            loadSavedLoket();
+            initLiveCamera();
+            preloadTamuData();
+        });
+
+        // --- MANAJEMEN LOKET (LOCALSTORAGE) ---
+        function loadSavedLoket() {
+            const saved = localStorage.getItem("MPP_LOKET_LIST_BARSEL_V4");
+            if (saved) {
+                try {
+                    listLoket = JSON.parse(saved);
+                } catch(e) {
+                    listLoket = [...DEFAULT_LOKET];
+                }
+            } else {
+                listLoket = [...DEFAULT_LOKET];
+            }
+            renderLoketCheckboxes();
+        }
+
+        function saveLoketToStorage() {
+            localStorage.setItem("MPP_LOKET_LIST_BARSEL_V4", JSON.stringify(listLoket));
+            renderLoketCheckboxes();
+        }
+
+        function renderLoketCheckboxes() {
+            const container = document.getElementById("containerLoketCheckboxes");
+            if(!container) return;
+            
+            container.innerHTML = listLoket.map((loket, idx) => `
+                <label class="flex items-center gap-2 p-2 bg-white rounded-lg border hover:bg-emerald-50/50 cursor-pointer text-xs md:text-sm font-medium text-slate-700">
+                    <input type="checkbox" name="loketCheckboxItem" value="${idx + 1}. ${loket}" class="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500">
+                    <span>${idx + 1}. ${loket}</span>
+                </label>
+            `).join('');
+        }
+
+        function openModalLoketManager() {
+            renderLoketEditList();
+            document.getElementById("modalLoketManager").classList.remove("hidden");
+        }
+
+        function closeModalLoketManager() {
+            document.getElementById("modalLoketManager").classList.add("hidden");
+            renderLoketCheckboxes();
+            if(!document.getElementById("sec-rekap").classList.contains("hidden")) {
+                renderLoketSummaryTable();
+            }
+        }
+
+        function renderLoketEditList() {
+            const listDiv = document.getElementById("listLoketEdit");
+            listDiv.innerHTML = listLoket.map((loket, idx) => `
+                <div class="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
+                    <input type="text" value="${loket}" onchange="updateNamaLoket(${idx}, this.value)" class="flex-1 px-2 py-1 border rounded text-xs bg-white outline-none focus:ring-1 focus:ring-emerald-500 font-medium">
+                    <button onclick="hapusLoket(${idx})" class="p-1.5 text-red-500 hover:text-red-700 text-xs"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            `).join('');
+        }
+
+        function updateNamaLoket(index, valueBaru) {
+            if(!valueBaru.trim()) return;
+            listLoket[index] = valueBaru.trim();
+            saveLoketToStorage();
+        }
+
+        function addLoketBaru() {
+            const input = document.getElementById("inputNamaLoketBaru");
+            const val = input.value.trim();
+            if(!val) return alert("Masukkan nama instansi terlebih dahulu.");
+            listLoket.push(val);
+            input.value = "";
+            saveLoketToStorage();
+            renderLoketEditList();
+        }
+
+        function hapusLoket(index) {
+            if(confirm("Hapus instansi ini dari daftar?")) {
+                listLoket.splice(index, 1);
+                saveLoketToStorage();
+                renderLoketEditList();
+            }
+        }
+
+        function resetLoketDefault() {
+            if(confirm("Kembalikan ke 20 daftar instansi bawaan MPP Barito Selatan?")) {
+                listLoket = [...DEFAULT_LOKET];
+                saveLoketToStorage();
+                renderLoketEditList();
+            }
+        }
+
+        // --- PRELOAD DATA TAMU & DASHBOARD MASTER TAMU ---
+        async function preloadTamuData() {
+            const tbody = document.getElementById("tblMasterTamuBody");
+            try {
+                const res = await fetch(`${SCRIPT_URL}?action=getTamu`);
+                if (!res.ok) throw new Error("Gagal terhubung ke server (HTTP error)");
+                
+                const responseData = await res.json();
+                
+                if (Array.isArray(responseData)) {
+                    listTamu = responseData;
+                } else if (responseData && Array.isArray(responseData.data)) {
+                    listTamu = responseData.data;
+                } else if (responseData && Array.isArray(responseData.records)) {
+                    listTamu = responseData.records;
+                } else {
+                    listTamu = [];
+                }
+                
+                renderMasterTamuTable();
+            } catch (e) {
+                console.warn("Gagal preload data tamu:", e);
+                listTamu = [];
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-red-500 font-medium">Gagal memuat database tamu. Periksa koneksi atau Deployment Google Apps Script backend.</td></tr>`;
+                }
+            }
+        }
+
+        async function loadMasterTamuData() {
+            const tbody = document.getElementById("tblMasterTamuBody");
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">Memuat ulang database pengunjung terdaftar...</td></tr>`;
+            }
+            await preloadTamuData();
+        }
+
+        function renderMasterTamuTable() {
+            const tbody = document.getElementById("tblMasterTamuBody");
+            if(!tbody) return;
+            
+            const searchVal = (document.getElementById("searchTamuInput")?.value || "").toLowerCase().trim();
+
+            listMasterTamuFiltered = listTamu.filter(t => {
+                const nama = (t.nama || "").toLowerCase();
+                const hp = (t.hp || "").toLowerCase();
+                return nama.includes(searchVal) || hp.includes(searchVal);
+            });
+
+            const total = listTamu.length;
+            let lCount = 0, pCount = 0;
+            listTamu.forEach(t => {
+                const jk = (t.jkel || "").toLowerCase();
+                if(jk.includes("laki")) lCount++;
+                else if(jk.includes("perempuan")) pCount++;
+            });
+
+            const elTotal = document.getElementById("statTotalMasterTamu");
+            const elJkelP = document.getElementById("statMasterJkelP");
+            const elJkelL = document.getElementById("statMasterJkelL");
+            const elFilter = document.getElementById("statCountMasterFilter");
+
+            if(elTotal) elTotal.innerText = total;
+            if(elJkelP) elJkelP.innerText = lCount;
+            if(elJkelL) elJkelL.innerText = pCount;
+            if(elFilter) elFilter.innerText = listMasterTamuFiltered.length;
+
+            if (listMasterTamuFiltered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">Data pengunjung tidak ditemukan.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = listMasterTamuFiltered.map((t, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-semibold text-slate-400 text-xs">${idx + 1}</td>
+                    <td class="p-3 font-semibold text-slate-800">${t.nama || '-'}</td>
+                    <td class="p-3">${t.jkel || '-'}</td>
+                    <td class="p-3">${t.pekerjaan || '-'}</td>
+                    <td class="p-3">${t.ttl || '-'}</td>
+                    <td class="p-3">${t.alamat || '-'}</td>
+                    <td class="p-3 font-mono text-xs">${t.hp || '-'}</td>
+                    <td class="p-3 text-center">
+                        <button onclick="quickCheckinFromMaster('${t.nama}', '${t.hp || ''}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded text-xs shadow">
+                            <i class="fa-solid fa-right-to-bracket mr-1"></i> Check-In
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function filterMasterTamu() {
+            renderMasterTamuTable();
+        }
+
+        function quickCheckinFromMaster(nama, hp) {
+            switchTab('scan');
+            openCheckinModal(nama, hp);
+        }
+
+        // --- CAMERA SCANNER ---
+        async function initLiveCamera() {
+            if (html5QrCode) {
+                try {
+                    await html5QrCode.stop();
+                } catch(e) {}
+            }
+            html5QrCode = new Html5Qrcode("reader");
+            try {
+                await html5QrCode.start(
+                    { facingMode: currentFacingMode },
+                    { fps: 15, qrbox: { width: 250, height: 250 } },
+                    (decodedText) => handleScanSuccess(decodedText),
+                    () => {}
+                );
+            } catch (err) {
+                console.warn("Kamera tidak aktif/diizinkan.");
+            }
+        }
+
+        async function toggleCamera() {
+            currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+            await initLiveCamera();
+        }
+
+        function focusExternalInput() {
+            const input = document.getElementById("externalScannerInput");
+            if (input) input.focus();
+        }
+
+        // --- HANDLE SCAN RESULT ---
+        function handleScanSuccess(qrString) {
+            try {
+                const data = JSON.parse(qrString);
+                openCheckinModal(data.nama, data.hp || "");
+            } catch (e) {
+                openCheckinModal(qrString, "");
+            }
+        }
+
+        function toggleManualNamaBox() {
+            const container = document.getElementById("manualNamaContainer");
+            container.classList.toggle("hidden");
+        }
+
+        function processCheckinByNama() {
+            const nama = document.getElementById("inputNamaManual").value.trim();
+            if (!nama) return alert("Masukkan nama terlebih dahulu.");
+            
+            const found = listTamu.find(t => String(t.nama).toLowerCase() === nama.toLowerCase());
+            if (found) {
+                openCheckinModal(found.nama, found.hp || "");
+            } else {
+                openCheckinModal(nama, "");
+            }
+        }
+
+        // --- MODAL CHECKIN & PILIH LOKET ---
+        function openCheckinModal(nama, hp) {
+            document.getElementById("modalNama").value = nama;
+            document.getElementById("modalHp").value = hp;
+            document.getElementById("txtTamuInfo").innerText = hp ? `${nama} (${hp})` : nama;
+            
+            const checkboxes = document.querySelectorAll('input[name="loketCheckboxItem"]');
+            checkboxes.forEach(cb => cb.checked = false);
+            
+            document.getElementById("modalCheckin").classList.remove("hidden");
+        }
+
+        function closeCheckinModal() {
+            document.getElementById("modalCheckin").classList.add("hidden");
+            document.getElementById("formDetailCheckin").reset();
+        }
+
+        function handleFormKunjunganSubmit(e) {
+            const checkedBoxes = document.querySelectorAll('input[name="loketCheckboxItem"]:checked');
+            if (checkedBoxes.length === 0) {
+                e.preventDefault();
+                alert("Silakan centang minimal satu instansi / loket tujuan.");
+                return;
+            }
+
+            const loketArray = Array.from(checkedBoxes).map(cb => cb.value);
+            document.getElementById("modalLoketTujuanInput").value = loketArray.join(" | ");
+
+            const btn = document.getElementById("btnSubmitKunjungan");
+            btn.disabled = true;
+            btn.innerText = "Menyimpan...";
+
+            setTimeout(() => {
+                const namaTamu = document.getElementById("modalNama").value;
+                const targetLoket = loketArray[0]; 
+                
+                const todayStr = new Date().toISOString().slice(0, 10);
+                let loketCounters = {};
+                try {
+                    loketCounters = JSON.parse(localStorage.getItem("MPP_LOKET_COUNTERS") || "{}");
+                } catch(err) {
+                    loketCounters = {};
+                }
+
+                if (loketCounters.date !== todayStr) {
+                    loketCounters = { date: todayStr, counts: {} };
+                }
+
+                let currentLoketCount = (loketCounters.counts[targetLoket] || 0) + 1;
+                loketCounters.counts[targetLoket] = currentLoketCount;
+                localStorage.setItem("MPP_LOKET_COUNTERS", JSON.stringify(loketCounters));
+
+                const formattedQueue = String(currentLoketCount).padStart(3, '0');
+                document.getElementById("modalNomorAntrian").value = formattedQueue;
+
+                document.getElementById("strukNomorUrut").innerText = formattedQueue;
+                document.getElementById("strukNamaTamu").innerText = namaTamu;
+                document.getElementById("strukLoketTujuan").innerText = loketArray.join(" \n ");
+                document.getElementById("strukWaktuCetak").innerText = new Date().toLocaleString("id-ID");
+
+                closeCheckinModal();
+                document.getElementById("modalStrukAntrian").classList.remove("hidden");
+
+                btn.disabled = false;
+                btn.innerText = "Simpan Kunjungan & Cetak Nomor Antrian";
+            }, 1000);
+        }
+
+        function closeStrukModal() {
+            document.getElementById("modalStrukAntrian").classList.add("hidden");
+        }
+
+        function printStrukAction() {
+            window.print();
+        }
+
+        // --- REGISTRASI TAMU BARU & OTOMATIS CETAK KARTU MEMBER ---
+        async function handleRegisterTamu(e) {
+            e.preventDefault();
+            const payload = {
+                action: "addTamu",
+                nama: document.getElementById("regNama").value,
+                jkel: document.getElementById("regJkel").value,
+                pekerjaan: document.getElementById("regPekerjaan").value,
+                ttl: document.getElementById("regTtl").value,
+                alamat: document.getElementById("regAlamat").value,
+                hp: document.getElementById("regHp").value
+            };
+
+            try {
+                await fetch(SCRIPT_URL, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: { "Content-Type": "text/plain" },
+                    body: JSON.stringify(payload)
+                });
+
+                listTamu.unshift(payload);
+                renderMasterTamuTable();
+
+                document.getElementById("kartuNama").innerText = payload.nama;
+                document.getElementById("kartuJkel").innerText = payload.jkel;
+                document.getElementById("kartuPekerjaan").innerText = payload.pekerjaan;
+                document.getElementById("kartuHp").innerText = payload.hp;
+
+                const qrContainer = document.getElementById("kartuQrcode");
+                qrContainer.innerHTML = "";
+                new QRCode(qrContainer, {
+                    text: JSON.stringify({ nama: payload.nama, hp: payload.hp }),
+                    width: 120,
+                    height: 120
+                });
+
+                try {
+                    JsBarcode("#kartuBarcode", payload.hp || "MPPBARSEL", {
+                        format: "CODE128",
+                        lineColor: "#1e293b",
+                        width: 1.5,
+                        height: 35,
+                        displayValue: true,
+                        fontSize: 10
+                    });
+                } catch(err) {
+                    console.warn("Gagal generate barcode:", err);
+                }
+
+                document.getElementById("modalKartuPengunjung").classList.remove("hidden");
+                document.getElementById("formTamu").reset();
+            } catch (err) {
+                alert("Gagal menginput pendaftaran tamu.");
+            }
+        }
+
+        function closeKartuModal() {
+            document.getElementById("modalKartuPengunjung").classList.add("hidden");
+        }
+
+        // --- NAVIGASI TAB ---
+        async function switchTab(tabName) {
+            ['scan', 'daftar', 'master-tamu', 'rekap'].forEach(t => {
+                document.getElementById(`sec-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).className = "px-3 py-1.5 rounded-lg transition font-medium hover:text-white text-emerald-100 whitespace-nowrap";
+            });
+
+            document.getElementById(`sec-${tabName}`).classList.remove('hidden');
+            document.getElementById(`tab-${tabName}`).className = "px-3 py-1.5 rounded-lg transition font-medium bg-white text-emerald-800 shadow whitespace-nowrap";
+
+            if (tabName === 'scan') initLiveCamera();
+            if (tabName === 'master-tamu') renderMasterTamuTable();
+            if (tabName === 'rekap') loadRekapData();
+        }
+
+        // --- HELPER MENGHITUNG MINGGU DALAM TAHUN (ISO 8601) ---
+        function getIsoWeek(dateObj) {
+            const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+            const dayNum = d.getUTCDay() || 7;
+            d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            return {
+                year: d.getUTCFullYear(),
+                week: Math.ceil(((d - yearStart) / 86400000 + 1) / 7)
+            };
+        }
+
+        function isDateInCurrentWeek(dateStr) {
+            if (!dateStr) return false;
+            const itemDate = new Date(dateStr);
+            if (isNaN(itemDate)) return false;
+            
+            const now = new Date();
+            const currentIso = getIsoWeek(now);
+            const itemIso = getIsoWeek(itemDate);
+            
+            return currentIso.year === itemIso.year && currentIso.week === itemIso.week;
+        }
+
+        // --- MANAJEMEN REKAP & KALKULASI STATISTIK PER HARI, MINGGU, BULAN, TAHUN ---
+        async function loadRekapData() {
+            const tbody = document.getElementById("tblRekapBody");
+            tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">Memuat data rekap...</td></tr>`;
+            try {
+                if(listTamu.length === 0) {
+                    await preloadTamuData();
+                }
+                const res = await fetch(`${SCRIPT_URL}?action=getRekapKunjungan`);
+                const responseData = await res.json();
+                
+                if (Array.isArray(responseData)) {
+                    listRekapRaw = responseData;
+                } else if (responseData && Array.isArray(responseData.data)) {
+                    listRekapRaw = responseData.data;
+                } else if (responseData && Array.isArray(responseData.records)) {
+                    listRekapRaw = responseData.records;
+                } else {
+                    listRekapRaw = [];
+                }
+
+                applyFilterAndRender();
+            } catch (e) {
+                listRekapRaw = [];
+                applyFilterAndRender();
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Gagal memuat rekap.</td></tr>`;
+            }
+        }
+
+        function handlePeriodeChange() {
+            applyFilterAndRender();
+        }
+
+        function applyFilterAndRender() {
+            const mode = document.getElementById("filterPeriode").value;
+            const now = new Date();
+            
+            const currentDayStr = now.toISOString().slice(0, 10);
+            const currentMonthStr = now.toISOString().slice(0, 7);
+            const currentYearStr = String(now.getFullYear());
+
+            listRekapFiltered = listRekapRaw.filter(item => {
+                if (!item.tanggal) return true;
+                const itemDateStr = String(item.tanggal).slice(0, 10);
+
+                if (mode === "HARI_INI") return itemDateStr === currentDayStr;
+                if (mode === "MINGGU_INI") return isDateInCurrentWeek(itemDateStr);
+                if (mode === "BULAN_INI") return itemDateStr.slice(0, 7) === currentMonthStr;
+                if (mode === "TAHUN_INI") return itemDateStr.slice(0, 4) === currentYearStr;
+                return true;
+            });
+
+            renderMetrics(mode);
+            renderLoketSummaryTable();
+            renderDetailLogsTable();
+        }
+
+        function renderMetrics(mode) {
+            const total = listRekapFiltered.length;
+            document.getElementById("statTotalPengunjung").innerText = `${total} Orang`;
+
+            const labelMap = {
+                "HARI_INI": "Hari Ini",
+                "MINGGU_INI": "Minggu Ini",
+                "BULAN_INI": "Bulan Ini",
+                "TAHUN_INI": "Tahun Ini",
+                "SEMUA": "Semua Waktu"
+            };
+            document.getElementById("statLabelPeriode").innerText = labelMap[mode] || "Bulan Ini";
+
+            if (total === 0) {
+                document.getElementById("statLoketTeramai").innerText = "-";
+                return;
+            }
+
+            const counts = {};
+            listRekapFiltered.forEach(r => {
+                const loks = (r.loket || "Lainnya").split(/\|\n?/);
+                loks.forEach(l => {
+                    const trimmed = l.trim();
+                    if(trimmed) counts[trimmed] = (counts[trimmed] || 0) + 1;
+                });
+            });
+
+            let topLoket = "-";
+            let maxCount = 0;
+            Object.keys(counts).forEach(l => {
+                if (counts[l] > maxCount) {
+                    maxCount = counts[l];
+                    topLoket = l;
+                }
+            });
+
+            document.getElementById("statLoketTeramai").innerText = `${topLoket} (${maxCount} visit)`;
+        }
+
+        function renderLoketSummaryTable() {
+            const summaryTbody = document.getElementById("tblLoketSummary");
+            const now = new Date();
+            const currentDayStr = now.toISOString().slice(0, 10);
+            const currentMonthStr = now.toISOString().slice(0, 7);
+            const currentYearStr = String(now.getFullYear());
+
+            const countHari = {}, countMinggu = {}, countBulan = {}, countTahun = {}, countTotal = {};
+            
+            listLoket.forEach((loket, idx) => {
+                const fullKey = `${idx + 1}. ${loket}`;
+                countHari[fullKey] = 0;
+                countMinggu[fullKey] = 0;
+                countBulan[fullKey] = 0;
+                countTahun[fullKey] = 0;
+                countTotal[fullKey] = 0;
+            });
+
+            listRekapRaw.forEach(r => {
+                if(r.loket) {
+                    const itemDateStr = String(r.tanggal || "").slice(0, 10);
+                    const arrayLoket = r.loket.split(/\|\n?/);
+
+                    arrayLoket.forEach(l => {
+                        let trimmed = l.trim();
+                        if(trimmed) {
+                            if (/^(2[1-9]|[3-9]\d)\./.test(trimmed)) {
+                                return;
+                            }
+
+                            if(countTotal[trimmed] !== undefined) {
+                                countTotal[trimmed]++;
+                            } else {
+                                const matchedKey = Object.keys(countTotal).find(k => k.includes(trimmed));
+                                if(matchedKey) {
+                                    trimmed = matchedKey;
+                                    countTotal[trimmed]++;
+                                } else {
+                                    return; 
+                                }
+                            }
+
+                            if(itemDateStr === currentDayStr) {
+                                countHari[trimmed] = (countHari[trimmed] || 0) + 1;
+                            }
+                            if(isDateInCurrentWeek(itemDateStr)) {
+                                countMinggu[trimmed] = (countMinggu[trimmed] || 0) + 1;
+                            }
+                            if(itemDateStr.slice(0, 7) === currentMonthStr) {
+                                countBulan[trimmed] = (countBulan[trimmed] || 0) + 1;
+                            }
+                            if(itemDateStr.slice(0, 4) === currentYearStr) {
+                                countTahun[trimmed] = (countTahun[trimmed] || 0) + 1;
+                            }
+                        }
+                    });
+                }
+            });
+
+            const formattedLoketKeys = listLoket.map((l, idx) => `${idx + 1}. ${l}`);
+
+            summaryTbody.innerHTML = formattedLoketKeys.map((loket, idx) => {
+                const qHari = countHari[loket] || 0;
+                const qMinggu = countMinggu[loket] || 0;
+                const qBulan = countBulan[loket] || 0;
+                const qTahun = countTahun[loket] || 0;
+                const qTotal = countTotal[loket] || 0;
+                
+                return `
+                    <tr class="hover:bg-slate-50 border-b">
+                        <td class="p-2.5 font-semibold text-slate-800">${idx + 1}. ${loket.replace(/^\d+\.\s*/, '')}</td>
+                        <td class="p-2.5 text-center font-bold text-emerald-600 bg-emerald-50/50 font-mono">${qHari}</td>
+                        <td class="p-2.5 text-center font-bold text-amber-600 font-mono">${qMinggu}</td>
+                        <td class="p-2.5 text-center font-bold text-blue-600 bg-emerald-50/50 font-mono">${qBulan}</td>
+                        <td class="p-2.5 text-center font-bold text-indigo-600 font-mono">${qTahun}</td>
+                        <td class="p-2.5 text-center font-bold text-slate-700 bg-emerald-50/50 font-mono">${qTotal}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function clearLoket21To24Data() {
+            if(confirm("Apakah Anda ingin membersihkan data cache loket ekstra/anomali (nomor 21-24) pada peramban ini?")) {
+                try {
+                    let loketCounters = JSON.parse(localStorage.getItem("MPP_LOKET_COUNTERS") || "{}");
+                    if(loketCounters && loketCounters.counts) {
+                        Object.keys(loketCounters.counts).forEach(key => {
+                            if (/^(2[1-9]|[3-9]\d)\./.test(key)) {
+                                delete loketCounters.counts[key];
+                            }
+                        });
+                        localStorage.setItem("MPP_LOKET_COUNTERS", JSON.stringify(loketCounters));
+                    }
+                    alert("Data loket ekstra berhasil dibersihkan dari rekap lokal.");
+                    loadRekapData();
+                } catch(e) {
+                    alert("Gagal membersihkan data.");
+                }
+            }
+        }
+
+        function renderDetailLogsTable() {
+            const tbody = document.getElementById("tblRekapBody");
+            document.getElementById("txtCountRekap").innerText = `Menampilkan ${listRekapFiltered.length} kunjungan`;
+
+            if (listRekapFiltered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada kunjungan pada periode ini.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = listRekapFiltered.map(r => {
+                const cleanLogHp = String(r.hp || "").replace(/[^0-9]/g, "").trim();
+                const cleanLogNama = String(r.nama || "").trim().toLowerCase();
+
+                const matchedTamu = listTamu.find(t => {
+                    const cleanMasterHp = String(t.hp || "").replace(/[^0-9]/g, "").trim();
+                    const cleanMasterNama = String(t.nama || "").trim().toLowerCase();
+
+                    if (cleanLogHp && cleanMasterHp && cleanLogHp === cleanMasterHp) return true;
+                    if (cleanLogNama && cleanMasterNama && cleanLogNama === cleanMasterNama) return true;
+                    return false;
+                }) || {};
+
+                const jkel = matchedTamu.jkel || r.jkel || '-';
+                const pekerjaan = matchedTamu.pekerjaan || r.pekerjaan || '-';
+                const hp = r.hp || matchedTamu.hp || '-';
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3">
+                            <div class="font-medium text-slate-800">${r.tanggal || '-'}</div>
+                            <div class="font-mono text-xs text-slate-400">${r.waktu || '-'}</div>
+                        </td>
+                        <td class="p-3 font-semibold text-slate-800">${r.nama || '-'}</td>
+                        <td class="p-3">${jkel}</td>
+                        <td class="p-3">${pekerjaan}</td>
+                        <td class="p-3 font-mono text-xs">${hp}</td>
+                        <td class="p-3 font-medium text-emerald-700">${r.loket || '-'}</td>
+                        <td class="p-3">${r.keperluan || '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- EXPORT DATA TO CSV ---
+        function exportKunjunganCSV() {
+            if (!listRekapFiltered.length) return alert("Tidak ada data kunjungan untuk diexport.");
+            
+            let csvContent = "data:text/csv;charset=utf-8,Tanggal,Waktu,Nama,Jenis Kelamin,Pekerjaan,No HP,Loket Tujuan,Keperluan\n";
+            listRekapFiltered.forEach(row => {
+                const cleanLogHp = String(row.hp || "").replace(/[^0-9]/g, "").trim();
+                const cleanLogNama = String(row.nama || "").trim().toLowerCase();
+
+                const matchedTamu = listTamu.find(t => {
+                    const cleanMasterHp = String(t.hp || "").replace(/[^0-9]/g, "").trim();
+                    const cleanMasterNama = String(t.nama || "").trim().toLowerCase();
+
+                    if (cleanLogHp && cleanMasterHp && cleanLogHp === cleanMasterHp) return true;
+                    if (cleanLogNama && cleanMasterNama && cleanLogNama === cleanMasterNama) return true;
+                    return false;
+                }) || {};
+
+                const jkel = matchedTamu.jkel || row.jkel || '';
+                const pekerjaan = matchedTamu.pekerjaan || row.pekerjaan || '';
+                const hp = row.hp || matchedTamu.hp || '';
+
+                csvContent += `"${row.tanggal}","${row.waktu}","${row.nama}","${jkel}","${pekerjaan}","${hp}","${row.loket}","${row.keperluan}"\n`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Rekap_Kunjungan_MPP_Barsel_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
